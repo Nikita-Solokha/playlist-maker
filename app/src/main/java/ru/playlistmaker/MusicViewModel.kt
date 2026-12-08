@@ -23,7 +23,7 @@ class SearchViewModel(app: Application, private val dao: MusicRepository, privat
     fun search(query: String) { if (query.isBlank()) return; lastQuery = query; searchJob?.cancel(); searchJob = viewModelScope.launch { _search.value = SearchState.Searching; try { val result = repository.search(query); historyStore.add(query); _search.value = SearchState.Success(result) } catch (e: CancellationException) { throw e } catch (_: Exception) { _search.value = SearchState.Fail } } }
     fun clearHistory() { viewModelScope.launch { historyStore.clear() } }
     fun tracks(id: Long) = dao.playlistTracks(id)
-    fun select(t: Track) { viewModelScope.launch { _current.value = dao.track(t.id) ?: t } }
+    fun select(t: Track) { _current.value = t; viewModelScope.launch { val stored = dao.track(t.id) ?: t; if (_current.value?.id == t.id) _current.value = stored } }
     fun toggleFavorite(track: Track? = _current.value) { track ?: return; viewModelScope.launch { dao.toggle(track); if (_current.value?.id == track.id) _current.value = dao.track(track.id) } }
     fun create(name: String, description: String) { if (name.isNotBlank()) viewModelScope.launch { dao.addPlaylist(PlaylistEntity(name = name.trim(), description = description.trim())) } }
     fun addToPlaylist(id: Long, onResult: (Boolean) -> Unit) { val t = _current.value ?: return; viewModelScope.launch { onResult(dao.addTrack(id, t)) } }
