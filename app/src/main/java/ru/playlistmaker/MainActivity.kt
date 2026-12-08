@@ -1,6 +1,7 @@
 package ru.playlistmaker
 import android.os.Bundle
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -23,8 +24,8 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme { PlaylistHost() } } }
 }
-enum class Screen { HOME, SEARCH, LIBRARY, SETTINGS }
-fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME else Screen.HOME
+enum class Screen { HOME, SEARCH, LIBRARY, SETTINGS, TRACK }
+fun backFrom(screen: Screen): Screen = if(screen == Screen.TRACK) Screen.SEARCH else Screen.HOME
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun PlaylistHost() {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -33,6 +34,11 @@ fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME els
     var newPlaylist by rememberSaveable { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
+    var currentTrack by remember { mutableStateOf<Track?>(null) }
+    val favorites = remember { mutableStateMapOf<Long, Track>() }
+    var playing by remember { mutableStateOf(false) }
+    val player = remember { MediaPlayer() }
+    DisposableEffect(Unit) { onDispose { player.release() } }
     val searchViewModel: SearchViewModel = viewModel()
     val searchState by searchViewModel.state.collectAsState()
     fun search() { searchViewModel.search(query) }
@@ -53,9 +59,18 @@ fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME els
                 SearchState.Initial -> Unit
                 SearchState.Searching -> CircularProgressIndicator()
                 SearchState.Fail -> { Text(stringResource(R.string.error)); Button(onClick={searchViewModel.retry()}) { Text(stringResource(R.string.retry)) } }
-                is SearchState.Success -> LazyColumn { items(state.tracks,key={it.id}) { track -> Row(Modifier.fillMaxWidth().clickable { selectedTrack=track }.padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) {Text(track.title);Text(track.artist)}; Text(duration(track.duration)) } } }
+                is SearchState.Success -> LazyColumn { items(state.tracks,key={it.id}) { track -> Row(Modifier.fillMaxWidth().clickable { currentTrack=track; screen=Screen.TRACK }.padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) {Text(track.title);Text(track.artist)}; Text(duration(track.duration)) } } }
             }
             Button(onClick={screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
+        } else if (screen == Screen.TRACK) {
+            currentTrack?.let { track ->
+                AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(200.dp))
+                Text(track.title,style=MaterialTheme.typography.headlineSmall);Text(track.artist);Text(duration(track.duration))
+                Button(onClick={ if(playing) { player.pause(); playing=false } else if(track.preview.isNotBlank()) { try { player.reset(); player.setDataSource(track.preview); player.setOnPreparedListener { it.start(); playing=true };player.setOnCompletionListener { playing=false };player.prepareAsync() } catch (_:Exception) { playing=false } } }) { Text(stringResource(if(playing) R.string.pause else R.string.play)) }
+                Button(onClick={if(favorites.containsKey(track.id)) favorites.remove(track.id) else favorites[track.id]=track}) { Text(stringResource(if(favorites.containsKey(track.id)) R.string.remove_favorite else R.string.add_favorite)) }
+                Button(onClick={selectedTrack=track}) { Text(stringResource(R.string.add_playlist)) }
+                Button(onClick={player.reset();playing=false;screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
+            }
         } else if (screen == Screen.LIBRARY) {
             Text(stringResource(R.string.playlists), style=MaterialTheme.typography.headlineSmall)
             playlists.forEach { (name, tracks) -> Text("$name (${tracks.size})") }
