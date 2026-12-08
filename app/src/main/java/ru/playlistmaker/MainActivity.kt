@@ -6,6 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.Alignment
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +26,12 @@ enum class Screen { HOME, SEARCH, LIBRARY, SETTINGS }
 fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME else Screen.HOME
 @Composable fun PlaylistHost() {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun search() { if(query.isNotBlank()) scope.launch { searching=true; failed=false; try { results = searchTracks(query) } catch (_:Exception) { failed=true }; searching=false } }
     BackHandler(enabled=screen!=Screen.HOME) { screen=backFrom(screen) }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         if(screen==Screen.HOME) {
@@ -28,6 +39,16 @@ fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME els
             Button(onClick={screen=Screen.SEARCH}) { Text(stringResource(R.string.search)) }
             Button(onClick={screen=Screen.LIBRARY}) { Text(stringResource(R.string.library)) }
             Button(onClick={screen=Screen.SETTINGS}) { Text(stringResource(R.string.settings)) }
+        } else if (screen == Screen.SEARCH) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                OutlinedTextField(query,{query=it},Modifier.weight(1f),label={Text(stringResource(R.string.search))},singleLine=true)
+                TextButton(onClick={query=""}) { Text(stringResource(R.string.clear)) }
+                Button(onClick={search()}) { Text("⌕") }
+            }
+            if(searching) CircularProgressIndicator()
+            else if(failed) { Text(stringResource(R.string.error)); Button(onClick={search()}) { Text(stringResource(R.string.retry)) } }
+            else LazyColumn { items(results,key={it.id}) { track -> Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) {Text(track.title);Text(track.artist)}; Text(duration(track.duration)) } } }
+            Button(onClick={screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
         } else if (screen == Screen.SETTINGS) {
             val context = LocalContext.current
             val share = stringResource(R.string.share_text)
