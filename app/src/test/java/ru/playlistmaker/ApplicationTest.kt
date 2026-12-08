@@ -1,6 +1,8 @@
 package ru.playlistmaker
 
 import androidx.test.core.app.ApplicationProvider
+import ru.playlistmaker.ui.MainActivity
+import ru.playlistmaker.ui.SearchViewModel
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Test
