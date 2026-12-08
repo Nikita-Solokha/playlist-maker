@@ -10,14 +10,14 @@ import retrofit2.http.GET
 import retrofit2.http.Query
 import java.util.Locale
 
-data class Track(val id: Long, val title: String, val artist: String, val duration: Long, val artwork: String)
+data class Track(val id: Long, val title: String, val artist: String, val duration: Long, val artwork: String, val preview: String = "", val isFavorite: Boolean = false)
 data class SearchResponse(val results: List<ItunesTrack>)
-data class ItunesTrack(val trackId: Long?, val trackName: String?, val artistName: String?, val trackTimeMillis: Long?, val artworkUrl100: String?)
+data class ItunesTrack(val trackId: Long?, val trackName: String?, val artistName: String?, val trackTimeMillis: Long?, val artworkUrl100: String?, val previewUrl: String?)
 interface ItunesApi { @GET("search") suspend fun search(@Query("term") term: String, @Query("entity") entity: String = "song"): SearchResponse }
 interface NetworkClient { suspend fun search(query: String): List<Track> }
 class ItunesClient : NetworkClient {
     private val api: ItunesApi by lazy { Retrofit.Builder().baseUrl("https://itunes.apple.com/").addConverterFactory(GsonConverterFactory.create()).build().create(ItunesApi::class.java) }
-    override suspend fun search(query: String): List<Track> = api.search(query).results.mapNotNull { item -> item.trackId?.let { Track(it,item.trackName.orEmpty(),item.artistName.orEmpty(),item.trackTimeMillis?:0,item.artworkUrl100.orEmpty()) } }
+    override suspend fun search(query: String): List<Track> = api.search(query).results.mapNotNull { item -> item.trackId?.let { Track(it,item.trackName.orEmpty(),item.artistName.orEmpty(),item.trackTimeMillis?:0,item.artworkUrl100.orEmpty(),item.previewUrl.orEmpty()) } }
 }
 interface TracksRepository { suspend fun search(query: String): List<Track> }
 class TracksRepositoryImpl(private val client: NetworkClient): TracksRepository { override suspend fun search(query: String)=client.search(query) }
