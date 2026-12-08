@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
@@ -24,9 +25,14 @@ class MainActivity : ComponentActivity() {
 }
 enum class Screen { HOME, SEARCH, LIBRARY, SETTINGS }
 fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME else Screen.HOME
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun PlaylistHost() {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var query by rememberSaveable { mutableStateOf("") }
+    val playlists = remember { mutableStateMapOf<String, List<Track>>() }
+    var newPlaylist by rememberSaveable { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var selectedTrack by remember { mutableStateOf<Track?>(null) }
     val searchViewModel: SearchViewModel = viewModel()
     val searchState by searchViewModel.state.collectAsState()
     fun search() { searchViewModel.search(query) }
@@ -47,8 +53,13 @@ fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME els
                 SearchState.Initial -> Unit
                 SearchState.Searching -> CircularProgressIndicator()
                 SearchState.Fail -> { Text(stringResource(R.string.error)); Button(onClick={searchViewModel.retry()}) { Text(stringResource(R.string.retry)) } }
-                is SearchState.Success -> LazyColumn { items(state.tracks,key={it.id}) { track -> Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) {Text(track.title);Text(track.artist)}; Text(duration(track.duration)) } } }
+                is SearchState.Success -> LazyColumn { items(state.tracks,key={it.id}) { track -> Row(Modifier.fillMaxWidth().clickable { selectedTrack=track }.padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=track.artwork,contentDescription=null,modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) {Text(track.title);Text(track.artist)}; Text(duration(track.duration)) } } }
             }
+            Button(onClick={screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
+        } else if (screen == Screen.LIBRARY) {
+            Text(stringResource(R.string.playlists), style=MaterialTheme.typography.headlineSmall)
+            playlists.forEach { (name, tracks) -> Text("$name (${tracks.size})") }
+            FloatingActionButton(onClick={creating=true}) { Text("+") }
             Button(onClick={screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
         } else if (screen == Screen.SETTINGS) {
             val context = LocalContext.current
@@ -66,4 +77,6 @@ fun backFrom(screen: Screen): Screen = if(screen == Screen.HOME) Screen.HOME els
             Button(onClick={screen=backFrom(screen)}) { Text(stringResource(R.string.back)) }
         }
     }
+    if(creating) AlertDialog(onDismissRequest={creating=false},title={Text(stringResource(R.string.new_playlist))},text={OutlinedTextField(newPlaylist,{newPlaylist=it},label={Text(stringResource(R.string.name))})},confirmButton={TextButton(enabled=newPlaylist.isNotBlank(),onClick={playlists[newPlaylist.trim()]=emptyList();newPlaylist="";creating=false}) { Text(stringResource(R.string.save)) }},dismissButton={TextButton(onClick={creating=false}) {Text(stringResource(R.string.cancel))}})
+    selectedTrack?.let { track -> ModalBottomSheet(onDismissRequest={selectedTrack=null}) { Text(stringResource(R.string.choose_playlist)); playlists.forEach { (name, tracks) -> TextButton(onClick={playlists[name]=(tracks+track).distinctBy{it.id};selectedTrack=null}) {Text(name)} }; Spacer(Modifier.height(32.dp)) } }
 }
