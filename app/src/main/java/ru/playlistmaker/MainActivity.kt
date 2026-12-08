@@ -1,6 +1,7 @@
 package ru.playlistmaker
 
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
@@ -38,7 +39,7 @@ fun PlaylistHost(vm: SearchViewModel = koinViewModel()) {
     var playlistId by rememberSaveable { mutableLongStateOf(0) }; var query by rememberSaveable { mutableStateOf("") }
     var playlistName by rememberSaveable { mutableStateOf("") }; var description by rememberSaveable { mutableStateOf("") }
     var actionPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }; var deletePlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
-    var deleteTrack by remember { mutableStateOf<TrackEntity?>(null) }; var mergeSource by remember { mutableStateOf<PlaylistEntity?>(null) }; var mergeTarget by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var deleteTrack by remember { mutableStateOf<Track?>(null) }; var mergeSource by remember { mutableStateOf<PlaylistEntity?>(null) }; var mergeTarget by remember { mutableStateOf<PlaylistEntity?>(null) }
     var chooseTrackPlaylist by remember { mutableStateOf(false) }; var playing by remember { mutableStateOf(false) }
     val playlists by vm.playlists.collectAsState(); val favorites by vm.favorites.collectAsState(); val history by vm.history.collectAsState(); val search by vm.search.collectAsState(); val current by vm.current.collectAsState()
     val context = LocalContext.current; val player = remember { MediaPlayer() }
@@ -47,7 +48,7 @@ fun PlaylistHost(vm: SearchViewModel = koinViewModel()) {
     BackHandler(enabled = page != "home") { back() }
     val currentPlaylist = playlists.firstOrNull { it.playlist.id == playlistId }?.playlist
     val tracks by remember(playlistId) { vm.tracks(playlistId) }.collectAsState(initial = emptyList())
-    fun select(t: TrackEntity) { previous = page; vm.select(t); player.reset(); playing = false; page = "track" }
+    fun select(t: Track) { previous = page; vm.select(t); player.reset(); playing = false; page = "track" }
     Scaffold(topBar = { if (page != "home") TextButton(onClick = { back() }) { Text(stringResource(R.string.back)) } }, floatingActionButton = { if(page == "playlists") FloatingActionButton(onClick = { playlistName = ""; description = ""; page = "new" }) { Text("+") } }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when(page) {
@@ -74,8 +75,8 @@ fun PlaylistHost(vm: SearchViewModel = koinViewModel()) {
                 "settings" -> {
                     val shareText=stringResource(R.string.share_text); val address=stringResource(R.string.support_email); val subject=stringResource(R.string.email_subject); val body=stringResource(R.string.email_body); val url=stringResource(R.string.agreement_url)
                     Button(onClick={ context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,shareText),null)) }) { Text(stringResource(R.string.share)) }
-                    Button(onClick={ val intent=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"+Uri.encode(address))).putExtra(Intent.EXTRA_SUBJECT,subject).putExtra(Intent.EXTRA_TEXT,body); if(intent.resolveActivity(context.packageManager)!=null) context.startActivity(intent) }) { Text(stringResource(R.string.email)) }
-                    Button(onClick={ val intent=Intent(Intent.ACTION_VIEW,Uri.parse(url)); if(intent.resolveActivity(context.packageManager)!=null) context.startActivity(intent) }) { Text(stringResource(R.string.agreement)) }
+                    Button(onClick={ val intent=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"+Uri.encode(address))).putExtra(Intent.EXTRA_SUBJECT,subject).putExtra(Intent.EXTRA_TEXT,body); try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {} }) { Text(stringResource(R.string.email)) }
+                    Button(onClick={ val intent=Intent(Intent.ACTION_VIEW,Uri.parse(url)); try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {} }) { Text(stringResource(R.string.agreement)) }
                 }
             }
         }
@@ -89,5 +90,5 @@ fun PlaylistHost(vm: SearchViewModel = koinViewModel()) {
     if(source!=null && target!=null) { val message=stringResource(R.string.merged,source.name,target.name); AlertDialog(onDismissRequest={mergeTarget=null;mergeSource=null},text={Text(stringResource(R.string.confirm_merge,source.name,target.name))},confirmButton={TextButton(onClick={vm.merge(source.id,target.id) { if(it) Toast.makeText(context,message,Toast.LENGTH_SHORT).show() };mergeTarget=null;mergeSource=null}){Text(stringResource(R.string.confirm))}},dismissButton={TextButton(onClick={mergeTarget=null;mergeSource=null}){Text(stringResource(R.string.cancel))}}) }
 }
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun TrackList(tracks: List<TrackEntity>, onClick: (TrackEntity)->Unit, onLong: ((TrackEntity)->Unit)? = null) { LazyColumn { items(tracks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().combinedClickable(onClick={onClick(t)},onLongClick=if(onLong==null) null else {{onLong(t)}}).padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=t.artwork,contentDescription=null,placeholder=painterResource(R.drawable.cover_placeholder),error=painterResource(R.drawable.cover_placeholder),fallback=painterResource(R.drawable.cover_placeholder),modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(t.title); Text(t.artist) }; Text(duration(t.duration)) } } } }
+@Composable fun TrackList(tracks: List<Track>, onClick: (Track)->Unit, onLong: ((Track)->Unit)? = null) { LazyColumn { items(tracks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().combinedClickable(onClick={onClick(t)},onLongClick=if(onLong==null) null else {{onLong(t)}}).padding(8.dp),verticalAlignment=Alignment.CenterVertically) { AsyncImage(model=t.artwork,contentDescription=null,placeholder=painterResource(R.drawable.cover_placeholder),error=painterResource(R.drawable.cover_placeholder),fallback=painterResource(R.drawable.cover_placeholder),modifier=Modifier.size(52.dp)); Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(t.title); Text(t.artist) }; Text(duration(t.duration)) } } } }
 fun duration(milliseconds: Long): String = String.format(Locale.ROOT,"%02d:%02d",milliseconds/60000,(milliseconds/1000)%60)

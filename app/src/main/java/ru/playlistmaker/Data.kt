@@ -16,6 +16,9 @@ import java.net.URLEncoder
 
 @Entity(tableName = "tracks")
 data class TrackEntity(@PrimaryKey val id: Long, val title: String, val artist: String, val duration: Long, val artwork: String, val preview: String, val isFavorite: Boolean = false)
+data class Track(val id: Long, val title: String, val artist: String, val duration: Long, val artwork: String, val preview: String, val isFavorite: Boolean = false)
+fun TrackEntity.toTrack() = Track(id, title, artist, duration, artwork, preview, isFavorite)
+fun Track.toEntity() = TrackEntity(id, title, artist, duration, artwork, preview, isFavorite)
 @Entity(tableName = "playlists")
 data class PlaylistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val description: String)
 @Entity(tableName = "playlist_tracks", primaryKeys = ["playlistId", "trackId"], foreignKeys = [ForeignKey(entity = PlaylistEntity::class, parentColumns = ["id"], childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = TrackEntity::class, parentColumns = ["id"], childColumns = ["trackId"], onDelete = ForeignKey.CASCADE)], indices = [Index("trackId")])
@@ -50,20 +53,20 @@ abstract class MusicDao {
 @Database(entities = [TrackEntity::class, PlaylistEntity::class, PlaylistTrack::class], version = 1, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() { abstract fun music(): MusicDao }
 
-interface NetworkClient { suspend fun search(term: String): List<TrackEntity> }
+interface NetworkClient { suspend fun search(term: String): List<Track> }
 data class ItunesResponse(val results: List<ItunesTrack>)
 data class ItunesTrack(val trackId: Long?, val trackName: String?, val artistName: String?, val trackTimeMillis: Long?, val artworkUrl100: String?, val previewUrl: String?)
 interface ItunesApi {
     @retrofit2.http.GET("search") suspend fun search(@retrofit2.http.Query("term") term: String, @retrofit2.http.Query("entity") entity: String = "song", @retrofit2.http.Query("limit") limit: Int = 50): ItunesResponse
 }
 class ItunesClient(private val api: ItunesApi) : NetworkClient {
-    override suspend fun search(term: String): List<TrackEntity> = api.search(term).results.mapNotNull { item ->
-        item.trackId?.let { TrackEntity(it, item.trackName.orEmpty(), item.artistName.orEmpty(), item.trackTimeMillis ?: 0, item.artworkUrl100.orEmpty(), item.previewUrl.orEmpty()) }
+    override suspend fun search(term: String): List<Track> = api.search(term).results.mapNotNull { item ->
+        item.trackId?.let { Track(it, item.trackName.orEmpty(), item.artistName.orEmpty(), item.trackTimeMillis ?: 0, item.artworkUrl100.orEmpty(), item.previewUrl.orEmpty()) }
     }
 }
-interface TracksRepository { suspend fun search(term: String): List<TrackEntity> }
+interface TracksRepository { suspend fun search(term: String): List<Track> }
 class TracksRepositoryImpl(private val client: NetworkClient, private val dao: MusicDao) : TracksRepository {
-    override suspend fun search(term: String): List<TrackEntity> = client.search(term).also { list -> list.forEach { dao.cache(it) } }
+    override suspend fun search(term: String): List<Track> = client.search(term).also { list -> list.forEach { dao.cache(it.toEntity()) } }
 }
 private val Context.historyStore by preferencesDataStore(name = "history")
 class SearchHistory(private val context: Context) {
@@ -75,12 +78,12 @@ class SearchHistory(private val context: Context) {
 
 class MusicRepository(private val dao: MusicDao) {
     fun playlists() = dao.playlists()
-    fun favorites() = dao.favorites()
-    fun playlistTracks(id: Long) = dao.playlistTracks(id)
-    suspend fun track(id: Long) = dao.track(id)
+    fun favorites() = dao.favorites().map { list -> list.map { it.toTrack() } }
+    fun playlistTracks(id: Long) = dao.playlistTracks(id).map { list -> list.map { it.toTrack() } }
+    suspend fun track(id: Long) = dao.track(id)?.toTrack()
     suspend fun addPlaylist(p: PlaylistEntity) = dao.addPlaylist(p)
-    suspend fun toggle(t: TrackEntity) = dao.toggle(t)
-    suspend fun addTrack(id: Long, t: TrackEntity) = dao.addTrack(id, t)
+    suspend fun toggle(t: Track) = dao.toggle(t.toEntity())
+    suspend fun addTrack(id: Long, t: Track) = dao.addTrack(id, t.toEntity())
     suspend fun deletePlaylist(id: Long) = dao.deletePlaylist(id)
     suspend fun removeTrack(playlist: Long, track: Long) = dao.removeTrack(playlist, track)
     suspend fun merge(source: Long, target: Long) = dao.merge(source, target)
